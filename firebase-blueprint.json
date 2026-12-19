@@ -1,0 +1,394 @@
+{
+  "entities": {
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "School profile, branding, currency, and active academic period configuration.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 120 },
+        "schoolNameArabic": { "type": "string", "maxLength": 160 },
+        "motto": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "currencySymbol": { "type": "string", "maxLength": 8 },
+        "activeSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activeTerm": { "type": "string", "enum": ["First Term", "Second Term", "Third Term"] },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolName", "motto", "address", "phone", "email", "currencySymbol", "activeSessionId", "activeTerm", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated staff member profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["super_admin", "accountant", "administrator", "viewer"] },
+        "status": { "type": "string", "enum": ["active", "disabled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AcademicSession": {
+      "title": "AcademicSession",
+      "description": "School academic session with First, Second, and Third Term support.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 40 },
+        "startYear": { "type": "number" },
+        "endYear": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "terms": { "type": "array" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "startYear", "endYear", "isActive", "terms", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Registered student profile linked to class, guardian, and academic session.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "maxLength": 120 },
+        "fullNameArabic": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Male", "Female", ""] },
+        "admissionNumber": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-/]+$" },
+        "className": { "type": "string", "maxLength": 80 },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "academicSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicSessionName": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "isScholarship": { "type": "boolean" },
+        "scholarshipNote": { "type": "string", "maxLength": 160 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "admissionNumber", "className", "guardianName", "academicSessionId", "academicSessionName", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StudentPrivateContact": {
+      "title": "StudentPrivateContact",
+      "description": "Isolated PII subcollection storing guardian phone number for authorized staff only.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guardianPhone": { "type": "string", "maxLength": 32 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "guardianPhone", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "FeeStructure": {
+      "title": "FeeStructure",
+      "description": "Expected fee schedule per class, term, and academic session across School Fees, Computer Fee, Examination Fees, and PTA Levy.",
+      "type": "object",
+      "properties": {
+        "className": { "type": "string", "maxLength": 80 },
+        "term": { "type": "string", "enum": ["First Term", "Second Term", "Third Term"] },
+        "academicSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicSessionName": { "type": "string", "maxLength": 40 },
+        "schoolFeesAmount": { "type": "number" },
+        "computerFeesAmount": { "type": "number" },
+        "examFeesAmount": { "type": "number" },
+        "ptaLevyAmount": { "type": "number" },
+        "totalExpected": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["className", "term", "academicSessionId", "academicSessionName", "schoolFeesAmount", "examFeesAmount", "ptaLevyAmount", "totalExpected", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Individual student installment payment record with receipt and transaction reference.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "admissionNumber": { "type": "string", "maxLength": 40 },
+        "className": { "type": "string", "maxLength": 80 },
+        "academicSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicSessionName": { "type": "string", "maxLength": 40 },
+        "term": { "type": "string", "enum": ["First Term", "Second Term", "Third Term"] },
+        "feeCategory": { "type": "string", "enum": ["School Fees", "Computer Fee", "Examination Fees", "PTA Levy"] },
+        "amountPaid": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "paymentMonth": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}$" },
+        "paymentYear": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Bank Transfer", "POS", "Cheque", "Online", "Moniepoint"] },
+        "referenceNumber": { "type": "string", "maxLength": 64 },
+        "refKey": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Recorded", "Corrected", "Voided"] },
+        "correctionReason": { "type": "string", "maxLength": 200 },
+        "recordedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "admissionNumber", "className", "academicSessionId", "academicSessionName", "term", "feeCategory", "amountPaid", "paymentDate", "paymentMonth", "paymentYear", "paymentMethod", "referenceNumber", "refKey", "receiptNumber", "notes", "status", "correctionReason", "recordedByUid", "recordedByName", "createdAt", "updatedAt"]
+    },
+    "PaymentRef": {
+      "title": "PaymentRef",
+      "description": "Unique reference sentinel preventing duplicate payment transaction references.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "maxLength": 64 },
+        "recordedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "referenceNumber", "recordedByUid", "createdAt"]
+    },
+    "ExpenseCategory": {
+      "title": "ExpenseCategory",
+      "description": "Configurable organizational expense classification.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 200 },
+        "isDefault": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "isDefault", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Recorded school expenditure item with vendor, category, and attachment metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "categoryId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "expenseMonth": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}$" },
+        "expenseYear": { "type": "number" },
+        "academicSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "term": { "type": "string", "enum": ["First Term", "Second Term", "Third Term"] },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Bank Transfer", "POS", "Moniepoint", "Cheque", "Online"] },
+        "feeBucket": { "type": "string", "enum": ["General", "Examination Fees", "Computer Fee"] },
+        "vendorName": { "type": "string", "maxLength": 120 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "attachmentReference": { "type": "string", "maxLength": 200 },
+        "recordedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "maxLength": 100 },
+        "editReason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "categoryId", "categoryName", "description", "amount", "expenseDate", "expenseMonth", "expenseYear", "academicSessionId", "term", "paymentMethod", "vendorName", "attachmentName", "attachmentReference", "recordedByUid", "recordedByName", "editReason", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable trail of financial, administrative, and security actions.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "performedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "performedByName": { "type": "string", "maxLength": 100 },
+        "performedByRole": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "summary", "performedByUid", "performedByName", "performedByRole", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "System alert for payments, expenses, outstanding fees, and monthly summaries.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["outstanding_fees", "payment_completed", "new_payment", "new_expense", "monthly_summary"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 300 },
+        "relatedEntityId": { "type": "string", "maxLength": 64 },
+        "isRead": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "relatedEntityId", "isRead", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Custom school class definition supporting English and Arabic names.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "nameArabic": { "type": "string", "maxLength": 80 },
+        "displayOrder": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "displayOrder", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HostelStudent": {
+      "title": "HostelStudent",
+      "description": "Student enrolled in school hostel accommodation with dedicated hostel fee tracking.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "maxLength": 120 },
+        "fullNameArabic": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Male", "Female", ""] },
+        "admissionNumber": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-/]+$" },
+        "className": { "type": "string", "maxLength": 80 },
+        "hostelWing": { "type": "string", "maxLength": 80 },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "academicSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicSessionName": { "type": "string", "maxLength": 40 },
+        "hostelFeeAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "admissionNumber", "guardianName", "academicSessionId", "academicSessionName", "hostelFeeAmount", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HostelStudentPrivateContact": {
+      "title": "HostelStudentPrivateContact",
+      "description": "Isolated PII subcollection storing hostel student guardian phone number for authorized staff.",
+      "type": "object",
+      "properties": {
+        "hostelStudentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guardianPhone": { "type": "string", "maxLength": 32 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostelStudentId", "guardianPhone", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "HostelPayment": {
+      "title": "HostelPayment",
+      "description": "Dedicated hostel student fee payment record.",
+      "type": "object",
+      "properties": {
+        "hostelStudentId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "admissionNumber": { "type": "string", "maxLength": 40 },
+        "hostelWing": { "type": "string", "maxLength": 80 },
+        "academicSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicSessionName": { "type": "string", "maxLength": 40 },
+        "term": { "type": "string", "enum": ["First Term", "Second Term", "Third Term"] },
+        "amountPaid": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "paymentMonth": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}$" },
+        "paymentYear": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Bank Transfer", "POS", "Cheque", "Online", "Moniepoint"] },
+        "referenceNumber": { "type": "string", "maxLength": 64 },
+        "receiptNumber": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Recorded", "Corrected", "Voided"] },
+        "correctionReason": { "type": "string", "maxLength": 200 },
+        "recordedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostelStudentId", "studentName", "admissionNumber", "hostelWing", "academicSessionId", "academicSessionName", "term", "amountPaid", "paymentDate", "paymentMonth", "paymentYear", "paymentMethod", "referenceNumber", "receiptNumber", "notes", "status", "correctionReason", "recordedByUid", "recordedByName", "createdAt", "updatedAt"]
+    },
+    "HostelFeeStructure": {
+      "title": "HostelFeeStructure",
+      "description": "Fee schedule for hostel students: Hostel School Fees calculated separately, plus general Exam Fee & PTA Levy reference amounts.",
+      "type": "object",
+      "properties": {
+        "hostelWing": { "type": "string", "maxLength": 80 },
+        "term": { "type": "string", "enum": ["First Term", "Second Term", "Third Term"] },
+        "academicSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicSessionName": { "type": "string", "maxLength": 40 },
+        "hostelSchoolFeesAmount": { "type": "number" },
+        "examFeesAmount": { "type": "number" },
+        "ptaLevyAmount": { "type": "number" },
+        "totalExpected": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostelWing", "term", "academicSessionId", "academicSessionName", "hostelSchoolFeesAmount", "examFeesAmount", "ptaLevyAmount", "totalExpected", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/schoolSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SchoolSettings" },
+      "description": "Global school configuration and active academic period."
+    },
+    "/schoolClasses/{classId}": {
+      "schema": { "$ref": "#/entities/SchoolClass" },
+      "description": "Custom school classes in English and Arabic."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles and role assignments."
+    },
+    "/academicSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AcademicSession" },
+      "description": "Academic sessions and term structures."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Registered student profiles."
+    },
+    "/students/{studentId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/StudentPrivateContact" },
+      "description": "Isolated guardian phone PII subcollection."
+    },
+    "/feeStructures/{feeStructureId}": {
+      "schema": { "$ref": "#/entities/FeeStructure" },
+      "description": "Expected fee schedules per class, term, and session."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Student installment payments and receipt records."
+    },
+    "/paymentRefs/{refKey}": {
+      "schema": { "$ref": "#/entities/PaymentRef" },
+      "description": "Unique transaction reference sentinels preventing duplicates."
+    },
+    "/expenseCategories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ExpenseCategory" },
+      "description": "School expense categories."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Recorded school expenses."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable financial and administrative audit trail."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Financial alerts and notifications."
+    },
+    "/hostelStudents/{hostelStudentId}": {
+      "schema": { "$ref": "#/entities/HostelStudent" },
+      "description": "Hostel students enrolled for separate boarding fee tracking."
+    },
+    "/hostelStudents/{hostelStudentId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/HostelStudentPrivateContact" },
+      "description": "Isolated guardian phone PII subcollection for hostel students."
+    },
+    "/hostelPayments/{hostelPaymentId}": {
+      "schema": { "$ref": "#/entities/HostelPayment" },
+      "description": "Hostel student fee payment and receipt records."
+    },
+    "/hostelFeeStructures/{hostelFeeStructureId}": {
+      "schema": { "$ref": "#/entities/HostelFeeStructure" },
+      "description": "Hostel student fee schedules per wing, term, and session."
+    }
+  }
+}

@@ -1,0 +1,868 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives & Role Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerified() && request.auth.token.email == 'ibrahimtaofik121@gmail.com';
+    }
+
+    function hasActiveStaffProfile() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function staffRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (hasActiveStaffProfile() && staffRole() == 'super_admin');
+    }
+
+    function isAccountant() {
+      return hasActiveStaffProfile() && staffRole() == 'accountant';
+    }
+
+    function isAdministrator() {
+      return hasActiveStaffProfile() && staffRole() == 'administrator';
+    }
+
+    function isViewer() {
+      return hasActiveStaffProfile() && staffRole() == 'viewer';
+    }
+
+    function isAuthorizedStaff() {
+      return isSuperAdmin() || isAccountant() || isAdministrator() || isViewer();
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidTerm(term) {
+      return term is string && term in ['First Term', 'Second Term', 'Third Term'];
+    }
+
+    function isValidPaymentMethod(method) {
+      return method is string && method in ['Cash', 'Bank Transfer', 'POS', 'Cheque', 'Online', 'Moniepoint'];
+    }
+
+    function isValidFeeCategory(cat) {
+      return cat is string && cat in ['School Fees', 'Computer Fee', 'Examination Fees', 'PTA Levy'];
+    }
+
+    function isValidExpenseBucket(bucket) {
+      return bucket is string && bucket in ['General', 'Examination Fees', 'Computer Fee'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidSchoolSettings(data) {
+      return data.keys().hasAll([
+        'schoolName', 'motto', 'address', 'phone', 'email', 'currencySymbol',
+        'activeSessionId', 'activeTerm', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'schoolName', 'schoolNameArabic', 'motto', 'address', 'phone', 'email', 'currencySymbol',
+        'activeSessionId', 'activeTerm', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.schoolName, 120) &&
+      (!('schoolNameArabic' in data) || isOptionalString(data.schoolNameArabic, 160)) &&
+      isOptionalString(data.motto, 160) &&
+      isOptionalString(data.address, 200) &&
+      isOptionalString(data.phone, 40) &&
+      isOptionalString(data.email, 120) &&
+      isNonEmptyString(data.currencySymbol, 8) &&
+      isValidId(data.activeSessionId) &&
+      isValidTerm(data.activeTerm) &&
+      isValidId(data.updatedBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isNonEmptyString(data.email, 120) &&
+      isNonEmptyString(data.displayName, 100) &&
+      data.role is string && data.role in ['super_admin', 'accountant', 'administrator', 'viewer'] &&
+      data.status is string && data.status in ['active', 'disabled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicSession(data) {
+      return data.keys().hasAll([
+        'name', 'startYear', 'endYear', 'isActive', 'terms', 'createdBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'name', 'startYear', 'endYear', 'isActive', 'terms', 'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.name, 40) &&
+      data.startYear is number && data.startYear >= 2000 && data.startYear <= 2100 &&
+      data.endYear is number && data.endYear >= 2000 && data.endYear <= 2100 &&
+      data.isActive is bool &&
+      data.terms is list && data.terms.size() >= 1 && data.terms.size() <= 3 &&
+      data.terms[0] is string && data.terms[0].size() <= 30 &&
+      isValidId(data.createdBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+        'fullName', 'admissionNumber', 'className', 'guardianName',
+        'academicSessionId', 'academicSessionName', 'status', 'createdBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'fullName', 'fullNameArabic', 'gender', 'admissionNumber', 'className', 'guardianName',
+        'academicSessionId', 'academicSessionName', 'status', 'isScholarship', 'scholarshipNote',
+        'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.fullName, 120) &&
+      (!('fullNameArabic' in data) || isOptionalString(data.fullNameArabic, 120)) &&
+      (!('gender' in data) || (data.gender is string && data.gender in ['Male', 'Female', ''])) &&
+      data.admissionNumber is string && data.admissionNumber.size() >= 1 && data.admissionNumber.size() <= 40 &&
+      data.admissionNumber.matches('^[a-zA-Z0-9_\\-/]+$') &&
+      isNonEmptyString(data.className, 80) &&
+      isNonEmptyString(data.guardianName, 120) &&
+      isValidId(data.academicSessionId) &&
+      isNonEmptyString(data.academicSessionName, 40) &&
+      data.status is string && data.status in ['Active', 'Inactive'] &&
+      (!('isScholarship' in data) || data.isScholarship is bool) &&
+      (!('scholarshipNote' in data) || isOptionalString(data.scholarshipNote, 160)) &&
+      isValidId(data.createdBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStudentPrivateContact(data) {
+      return data.keys().hasAll([
+        'studentId', 'guardianPhone', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'studentId', 'guardianPhone', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.studentId) &&
+      isNonEmptyString(data.guardianPhone, 32) &&
+      isValidId(data.updatedBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidFeeStructure(data) {
+      return data.keys().hasAll([
+        'className', 'term', 'academicSessionId', 'academicSessionName',
+        'schoolFeesAmount', 'examFeesAmount', 'ptaLevyAmount', 'totalExpected',
+        'updatedBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'className', 'term', 'academicSessionId', 'academicSessionName',
+        'schoolFeesAmount', 'computerFeesAmount', 'examFeesAmount', 'ptaLevyAmount', 'totalExpected',
+        'updatedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.className, 80) &&
+      isValidTerm(data.term) &&
+      isValidId(data.academicSessionId) &&
+      isNonEmptyString(data.academicSessionName, 40) &&
+      data.schoolFeesAmount is number && data.schoolFeesAmount >= 0 &&
+      (!('computerFeesAmount' in data) || (data.computerFeesAmount is number && data.computerFeesAmount >= 0)) &&
+      data.examFeesAmount is number && data.examFeesAmount >= 0 &&
+      data.ptaLevyAmount is number && data.ptaLevyAmount >= 0 &&
+      data.totalExpected is number && data.totalExpected >= 0 &&
+      isValidId(data.updatedBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+        'studentId', 'studentName', 'admissionNumber', 'className',
+        'academicSessionId', 'academicSessionName', 'term', 'feeCategory',
+        'amountPaid', 'paymentDate', 'paymentMonth', 'paymentYear', 'paymentMethod',
+        'referenceNumber', 'refKey', 'receiptNumber', 'notes', 'status',
+        'correctionReason', 'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'studentId', 'studentName', 'admissionNumber', 'className',
+        'academicSessionId', 'academicSessionName', 'term', 'feeCategory',
+        'amountPaid', 'paymentDate', 'paymentMonth', 'paymentYear', 'paymentMethod',
+        'referenceNumber', 'refKey', 'receiptNumber', 'notes', 'status',
+        'correctionReason', 'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.studentId) &&
+      isNonEmptyString(data.studentName, 120) &&
+      isNonEmptyString(data.admissionNumber, 40) &&
+      isNonEmptyString(data.className, 80) &&
+      isValidId(data.academicSessionId) &&
+      isNonEmptyString(data.academicSessionName, 40) &&
+      isValidTerm(data.term) &&
+      isValidFeeCategory(data.feeCategory) &&
+      data.amountPaid is number && data.amountPaid > 0 &&
+      data.paymentDate is string && data.paymentDate.size() <= 16 && data.paymentDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.paymentMonth is string && data.paymentMonth.size() <= 10 && data.paymentMonth.matches('^\\d{4}-\\d{2}$') &&
+      data.paymentYear is number && data.paymentYear >= 2000 && data.paymentYear <= 2100 &&
+      isValidPaymentMethod(data.paymentMethod) &&
+      isNonEmptyString(data.referenceNumber, 64) &&
+      data.refKey is string && data.refKey.size() >= 1 && data.refKey.size() <= 80 && data.refKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+      isNonEmptyString(data.receiptNumber, 64) &&
+      isOptionalString(data.notes, 300) &&
+      data.status is string && data.status in ['Recorded', 'Corrected', 'Voided'] &&
+      isOptionalString(data.correctionReason, 200) &&
+      isValidId(data.recordedByUid) &&
+      isNonEmptyString(data.recordedByName, 100) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRef(data) {
+      return data.keys().hasAll([
+        'paymentId', 'referenceNumber', 'recordedByUid', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'paymentId', 'referenceNumber', 'recordedByUid', 'createdAt'
+      ]) &&
+      isValidId(data.paymentId) &&
+      isNonEmptyString(data.referenceNumber, 64) &&
+      isValidId(data.recordedByUid) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidExpenseCategory(data) {
+      return data.keys().hasAll([
+        'name', 'description', 'isDefault', 'createdBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'name', 'description', 'isDefault', 'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.name, 80) &&
+      isOptionalString(data.description, 200) &&
+      data.isDefault is bool &&
+      isValidId(data.createdBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+        'title', 'categoryId', 'categoryName', 'description', 'amount',
+        'expenseDate', 'expenseMonth', 'expenseYear', 'academicSessionId', 'term',
+        'paymentMethod', 'vendorName', 'attachmentName', 'attachmentReference',
+        'recordedByUid', 'recordedByName', 'editReason', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'title', 'categoryId', 'categoryName', 'description', 'amount',
+        'expenseDate', 'expenseMonth', 'expenseYear', 'academicSessionId', 'term',
+        'paymentMethod', 'feeBucket', 'vendorName', 'attachmentName', 'attachmentReference',
+        'recordedByUid', 'recordedByName', 'editReason', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.title, 120) &&
+      isValidId(data.categoryId) &&
+      isNonEmptyString(data.categoryName, 80) &&
+      isOptionalString(data.description, 400) &&
+      data.amount is number && data.amount > 0 &&
+      data.expenseDate is string && data.expenseDate.size() <= 16 && data.expenseDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.expenseMonth is string && data.expenseMonth.size() <= 10 && data.expenseMonth.matches('^\\d{4}-\\d{2}$') &&
+      data.expenseYear is number && data.expenseYear >= 2000 && data.expenseYear <= 2100 &&
+      isValidId(data.academicSessionId) &&
+      isValidTerm(data.term) &&
+      isValidPaymentMethod(data.paymentMethod) &&
+      (!('feeBucket' in data) || isValidExpenseBucket(data.feeBucket)) &&
+      isNonEmptyString(data.vendorName, 120) &&
+      isOptionalString(data.attachmentName, 160) &&
+      isOptionalString(data.attachmentReference, 200) &&
+      isValidId(data.recordedByUid) &&
+      isNonEmptyString(data.recordedByName, 100) &&
+      isOptionalString(data.editReason, 200) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+        'action', 'entityType', 'entityId', 'summary',
+        'performedByUid', 'performedByName', 'performedByRole', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'action', 'entityType', 'entityId', 'summary',
+        'performedByUid', 'performedByName', 'performedByRole', 'createdAt'
+      ]) &&
+      isNonEmptyString(data.action, 80) &&
+      isNonEmptyString(data.entityType, 40) &&
+      isNonEmptyString(data.entityId, 64) &&
+      isNonEmptyString(data.summary, 300) &&
+      isValidId(data.performedByUid) &&
+      isNonEmptyString(data.performedByName, 100) &&
+      isNonEmptyString(data.performedByRole, 30) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'type', 'title', 'message', 'relatedEntityId', 'isRead',
+        'createdByUid', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'type', 'title', 'message', 'relatedEntityId', 'isRead',
+        'createdByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.type is string && data.type in ['outstanding_fees', 'payment_completed', 'new_payment', 'new_expense', 'monthly_summary'] &&
+      isNonEmptyString(data.title, 120) &&
+      isNonEmptyString(data.message, 300) &&
+      isOptionalString(data.relatedEntityId, 64) &&
+      data.isRead is bool &&
+      isValidId(data.createdByUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolClass(data) {
+      return data.keys().hasAll([
+        'name', 'displayOrder', 'createdBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'name', 'nameArabic', 'displayOrder', 'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.name, 80) &&
+      (!('nameArabic' in data) || isOptionalString(data.nameArabic, 80)) &&
+      data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+      isValidId(data.createdBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHostelStudent(data) {
+      return data.keys().hasAll([
+        'fullName', 'admissionNumber', 'guardianName',
+        'academicSessionId', 'academicSessionName', 'hostelFeeAmount', 'status',
+        'createdBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'fullName', 'fullNameArabic', 'gender', 'admissionNumber', 'className', 'hostelWing',
+        'guardianName', 'academicSessionId', 'academicSessionName', 'hostelFeeAmount', 'status',
+        'createdBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.fullName, 120) &&
+      (!('fullNameArabic' in data) || isOptionalString(data.fullNameArabic, 120)) &&
+      (!('gender' in data) || (data.gender is string && data.gender in ['Male', 'Female', ''])) &&
+      data.admissionNumber is string && data.admissionNumber.size() >= 1 && data.admissionNumber.size() <= 40 &&
+      data.admissionNumber.matches('^[a-zA-Z0-9_\\-/]+$') &&
+      (!('className' in data) || isOptionalString(data.className, 80)) &&
+      (!('hostelWing' in data) || isOptionalString(data.hostelWing, 80)) &&
+      isNonEmptyString(data.guardianName, 120) &&
+      isValidId(data.academicSessionId) &&
+      isNonEmptyString(data.academicSessionName, 40) &&
+      data.hostelFeeAmount is number && data.hostelFeeAmount >= 0 &&
+      data.status is string && data.status in ['Active', 'Inactive'] &&
+      isValidId(data.createdBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHostelStudentPrivateContact(data) {
+      return data.keys().hasAll([
+        'hostelStudentId', 'guardianPhone', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'hostelStudentId', 'guardianPhone', 'updatedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.hostelStudentId) &&
+      isNonEmptyString(data.guardianPhone, 32) &&
+      isValidId(data.updatedBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHostelPayment(data) {
+      return data.keys().hasAll([
+        'hostelStudentId', 'studentName', 'admissionNumber', 'hostelWing',
+        'academicSessionId', 'academicSessionName', 'term', 'amountPaid',
+        'paymentDate', 'paymentMonth', 'paymentYear', 'paymentMethod',
+        'referenceNumber', 'receiptNumber', 'notes', 'status', 'correctionReason',
+        'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'hostelStudentId', 'studentName', 'admissionNumber', 'hostelWing',
+        'academicSessionId', 'academicSessionName', 'term', 'amountPaid',
+        'paymentDate', 'paymentMonth', 'paymentYear', 'paymentMethod',
+        'referenceNumber', 'receiptNumber', 'notes', 'status', 'correctionReason',
+        'recordedByUid', 'recordedByName', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.hostelStudentId) &&
+      isNonEmptyString(data.studentName, 120) &&
+      isNonEmptyString(data.admissionNumber, 40) &&
+      isOptionalString(data.hostelWing, 80) &&
+      isValidId(data.academicSessionId) &&
+      isNonEmptyString(data.academicSessionName, 40) &&
+      isValidTerm(data.term) &&
+      data.amountPaid is number && data.amountPaid > 0 &&
+      data.paymentDate is string && data.paymentDate.size() <= 16 && data.paymentDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.paymentMonth is string && data.paymentMonth.size() <= 10 && data.paymentMonth.matches('^\\d{4}-\\d{2}$') &&
+      data.paymentYear is number && data.paymentYear >= 2000 && data.paymentYear <= 2100 &&
+      isValidPaymentMethod(data.paymentMethod) &&
+      isNonEmptyString(data.referenceNumber, 64) &&
+      isNonEmptyString(data.receiptNumber, 64) &&
+      isOptionalString(data.notes, 300) &&
+      data.status is string && data.status in ['Recorded', 'Corrected', 'Voided'] &&
+      isOptionalString(data.correctionReason, 200) &&
+      isValidId(data.recordedByUid) &&
+      isNonEmptyString(data.recordedByName, 100) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHostelFeeStructure(data) {
+      return data.keys().hasAll([
+        'hostelWing', 'term', 'academicSessionId', 'academicSessionName',
+        'hostelSchoolFeesAmount', 'examFeesAmount', 'ptaLevyAmount', 'totalExpected',
+        'updatedBy', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'hostelWing', 'term', 'academicSessionId', 'academicSessionName',
+        'hostelSchoolFeesAmount', 'examFeesAmount', 'ptaLevyAmount', 'totalExpected',
+        'updatedBy', 'createdAt', 'updatedAt'
+      ]) &&
+      isNonEmptyString(data.hostelWing, 80) &&
+      isValidTerm(data.term) &&
+      isValidId(data.academicSessionId) &&
+      isNonEmptyString(data.academicSessionName, 40) &&
+      data.hostelSchoolFeesAmount is number && data.hostelSchoolFeesAmount >= 0 &&
+      data.examFeesAmount is number && data.examFeesAmount >= 0 &&
+      data.ptaLevyAmount is number && data.ptaLevyAmount >= 0 &&
+      data.totalExpected is number && data.totalExpected >= 0 &&
+      isValidId(data.updatedBy) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /schoolSettings/{settingId} {
+      allow get: if isValidId(settingId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(settingId) &&
+        isValidSchoolSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isSuperAdmin();
+      allow update: if isValidId(settingId) &&
+        isValidSchoolSettings(incoming()) &&
+        isSuperAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'schoolName', 'schoolNameArabic', 'motto', 'address', 'phone', 'email', 'currencySymbol',
+          'activeSessionId', 'activeTerm', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /schoolClasses/{classId} {
+      allow get: if isValidId(classId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(classId) &&
+        isValidSchoolClass(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAdministrator());
+      allow update: if isValidId(classId) &&
+        isValidSchoolClass(incoming()) &&
+        (isSuperAdmin() || isAdministrator()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'nameArabic', 'displayOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(classId) && (isSuperAdmin() || isAdministrator());
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner(userId) && incoming().uid == userId &&
+            (
+              (isBootstrappedSuperAdmin() && incoming().role == 'super_admin' && incoming().status == 'active') ||
+              (incoming().role == 'viewer' && incoming().status == 'active')
+            )
+          ) ||
+          isSuperAdmin()
+        );
+      allow update: if isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /academicSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(sessionId) &&
+        isValidAcademicSession(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAdministrator());
+      allow update: if isValidId(sessionId) &&
+        isValidAcademicSession(incoming()) &&
+        (isSuperAdmin() || isAdministrator()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'startYear', 'endYear', 'isActive', 'terms', 'updatedAt']);
+      allow delete: if isValidId(sessionId) && isSuperAdmin();
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAdministrator()) &&
+        exists(/databases/$(database)/documents/academicSessions/$(incoming().academicSessionId));
+      allow update: if isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        (isSuperAdmin() || isAdministrator()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'fullNameArabic', 'gender', 'admissionNumber', 'className', 'guardianName',
+          'academicSessionId', 'academicSessionName', 'status', 'isScholarship', 'scholarshipNote', 'updatedAt'
+        ]);
+      allow delete: if isValidId(studentId) && isSuperAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(docId) && docId == 'contact' &&
+          (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+          exists(/databases/$(database)/documents/students/$(studentId));
+        allow list: if (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+          exists(/databases/$(database)/documents/students/$(studentId));
+        allow create: if isValidId(docId) && docId == 'contact' &&
+          isValidStudentPrivateContact(incoming()) &&
+          incoming().studentId == studentId &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || isAdministrator()) &&
+          existsAfter(/databases/$(database)/documents/students/$(studentId));
+        allow update: if isValidId(docId) && docId == 'contact' &&
+          isValidStudentPrivateContact(incoming()) &&
+          (isSuperAdmin() || isAdministrator()) &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['guardianPhone', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    match /feeStructures/{feeStructureId} {
+      allow get: if isValidId(feeStructureId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(feeStructureId) &&
+        isValidFeeStructure(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAdministrator()) &&
+        exists(/databases/$(database)/documents/academicSessions/$(incoming().academicSessionId));
+      allow update: if isValidId(feeStructureId) &&
+        isValidFeeStructure(incoming()) &&
+        (isSuperAdmin() || isAdministrator()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'className', 'term', 'academicSessionId', 'academicSessionName',
+          'schoolFeesAmount', 'computerFeesAmount', 'examFeesAmount', 'ptaLevyAmount', 'totalExpected',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(feeStructureId) && (isSuperAdmin() || isAdministrator());
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().status == 'Recorded' &&
+        (isSuperAdmin() || isAccountant()) &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId)) &&
+        exists(/databases/$(database)/documents/academicSessions/$(incoming().academicSessionId)) &&
+        existsAfter(/databases/$(database)/documents/paymentRefs/$(incoming().refKey));
+      allow update: if isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        (isSuperAdmin() || isAccountant()) &&
+        (existing().status != 'Voided' || isSuperAdmin()) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().recordedByName == existing().recordedByName &&
+        incoming().receiptNumber == existing().receiptNumber &&
+        incoming().refKey == existing().refKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'feeCategory', 'amountPaid', 'paymentDate', 'paymentMonth', 'paymentYear',
+            'paymentMethod', 'notes', 'status', 'correctionReason', 'updatedAt'
+          ])) ||
+          (isAccountant() && incoming().status in ['Corrected', 'Voided'] &&
+            incoming().correctionReason.size() >= 3 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountPaid', 'paymentDate', 'paymentMonth', 'paymentYear',
+              'paymentMethod', 'notes', 'status', 'correctionReason', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(paymentId) && isSuperAdmin();
+    }
+
+    match /paymentRefs/{refKey} {
+      allow get: if isValidId(refKey) && (isSuperAdmin() || isAccountant());
+      allow list: if false;
+      allow create: if isValidId(refKey) &&
+        isValidPaymentRef(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (isSuperAdmin() || isAccountant()) &&
+        existsAfter(/databases/$(database)/documents/payments/$(incoming().paymentId));
+      allow update: if false;
+      allow delete: if isValidId(refKey) && isSuperAdmin();
+    }
+
+    match /expenseCategories/{categoryId} {
+      allow get: if isValidId(categoryId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(categoryId) &&
+        isValidExpenseCategory(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAccountant());
+      allow update: if isValidId(categoryId) &&
+        isValidExpenseCategory(incoming()) &&
+        (isSuperAdmin() || isAccountant()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isSuperAdmin();
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(expenseId) &&
+        isValidExpense(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAccountant()) &&
+        exists(/databases/$(database)/documents/expenseCategories/$(incoming().categoryId)) &&
+        exists(/databases/$(database)/documents/academicSessions/$(incoming().academicSessionId));
+      allow update: if isValidId(expenseId) &&
+        isValidExpense(incoming()) &&
+        (isSuperAdmin() || isAccountant()) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().recordedByName == existing().recordedByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().editReason.size() >= 3 &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'categoryId', 'categoryName', 'description', 'amount',
+          'expenseDate', 'expenseMonth', 'expenseYear', 'academicSessionId', 'term',
+          'paymentMethod', 'feeBucket', 'vendorName', 'attachmentName', 'attachmentReference',
+          'editReason', 'updatedAt'
+        ]);
+      allow delete: if isValidId(expenseId) && isSuperAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isSuperAdmin() || isAccountant() || isAdministrator());
+      allow list: if isSuperAdmin() || isAccountant() || isAdministrator();
+      allow create: if isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().performedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAuthorizedStaff();
+      allow update: if false;
+      allow delete: if isValidId(logId) && isSuperAdmin() && logId == 'log_seed_init';
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAccountant() || isAdministrator());
+      allow update: if isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        isAuthorizedStaff() &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt']);
+      allow delete: if isValidId(notificationId) && isSuperAdmin();
+    }
+
+    match /hostelStudents/{hostelStudentId} {
+      allow get: if isValidId(hostelStudentId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(hostelStudentId) &&
+        isValidHostelStudent(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+        exists(/databases/$(database)/documents/academicSessions/$(incoming().academicSessionId));
+      allow update: if isValidId(hostelStudentId) &&
+        isValidHostelStudent(incoming()) &&
+        (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'fullNameArabic', 'gender', 'admissionNumber', 'className', 'hostelWing',
+          'guardianName', 'academicSessionId', 'academicSessionName', 'hostelFeeAmount', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(hostelStudentId) && (isSuperAdmin() || isAdministrator() || isAccountant());
+
+      match /private/{docId} {
+        allow get: if isValidId(docId) && docId == 'contact' &&
+          (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+          exists(/databases/$(database)/documents/hostelStudents/$(hostelStudentId));
+        allow list: if (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+          exists(/databases/$(database)/documents/hostelStudents/$(hostelStudentId));
+        allow create: if isValidId(docId) && docId == 'contact' &&
+          isValidHostelStudentPrivateContact(incoming()) &&
+          incoming().hostelStudentId == hostelStudentId &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+          existsAfter(/databases/$(database)/documents/hostelStudents/$(hostelStudentId));
+        allow update: if isValidId(docId) && docId == 'contact' &&
+          isValidHostelStudentPrivateContact(incoming()) &&
+          (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+          incoming().hostelStudentId == existing().hostelStudentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['guardianPhone', 'updatedBy', 'updatedAt']);
+        allow delete: if isValidId(docId) && (isSuperAdmin() || isAdministrator() || isAccountant());
+      }
+    }
+
+    match /hostelPayments/{hostelPaymentId} {
+      allow get: if isValidId(hostelPaymentId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(hostelPaymentId) &&
+        isValidHostelPayment(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().status == 'Recorded' &&
+        (isSuperAdmin() || isAccountant()) &&
+        exists(/databases/$(database)/documents/hostelStudents/$(incoming().hostelStudentId)) &&
+        exists(/databases/$(database)/documents/academicSessions/$(incoming().academicSessionId));
+      allow update: if isValidId(hostelPaymentId) &&
+        isValidHostelPayment(incoming()) &&
+        (isSuperAdmin() || isAccountant()) &&
+        (existing().status != 'Voided' || isSuperAdmin()) &&
+        incoming().recordedByUid == existing().recordedByUid &&
+        incoming().recordedByName == existing().recordedByName &&
+        incoming().receiptNumber == existing().receiptNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'amountPaid', 'paymentDate', 'paymentMonth', 'paymentYear',
+            'paymentMethod', 'notes', 'status', 'correctionReason', 'updatedAt'
+          ])) ||
+          (isAccountant() && incoming().status in ['Corrected', 'Voided'] &&
+            incoming().correctionReason.size() >= 3 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountPaid', 'paymentDate', 'paymentMonth', 'paymentYear',
+              'paymentMethod', 'notes', 'status', 'correctionReason', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(hostelPaymentId) && (isSuperAdmin() || isAdministrator() || isAccountant());
+    }
+
+    match /hostelFeeStructures/{hostelFeeStructureId} {
+      allow get: if isValidId(hostelFeeStructureId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if isValidId(hostelFeeStructureId) &&
+        isValidHostelFeeStructure(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+        exists(/databases/$(database)/documents/academicSessions/$(incoming().academicSessionId));
+      allow update: if isValidId(hostelFeeStructureId) &&
+        isValidHostelFeeStructure(incoming()) &&
+        (isSuperAdmin() || isAdministrator() || isAccountant()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'hostelWing', 'term', 'academicSessionId', 'academicSessionName',
+          'hostelSchoolFeesAmount', 'examFeesAmount', 'ptaLevyAmount', 'totalExpected',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(hostelFeeStructureId) && (isSuperAdmin() || isAdministrator() || isAccountant());
+    }
+  }
+}
